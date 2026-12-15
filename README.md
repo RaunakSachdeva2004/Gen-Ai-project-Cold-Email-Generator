@@ -1,124 +1,106 @@
-# 📧 Cold Email Generator
+# Cold Email Generator
 
-A Generative AI application designed to help software services companies and freelancers automate their cold outreach. By analyzing a potential client's job posting URL, this tool identifies their specific needs and generates a personalized cold email that showcases relevant projects from your portfolio.
+1. **What it is:** A Generative AI outreach application built with Python, LangChain, Groq (`llama-3.3-70b-versatile`), ChromaDB, and Streamlit that automates B2B cold email generation from live job posting URLs.
+2. **Why and what it achieves:** Eliminates manual job research and generic outreach templates by automatically extracting structured hiring requirements from target career pages and grounding each pitch in semantically matched portfolio case studies.
+3. **How it works:** Ingests and normalizes webpage text via `WebBaseLoader` and regex preprocessing, extracts structured job attributes (`role`, `experience`, `skills`, `description`) as JSON through a LangChain-Groq inference chain, queries a persistent ChromaDB vector collection to retrieve relevant portfolio URLs for the extracted skills, and synthesizes a tailored cold email via a second prompt chain.
 
-**Imagine a scenario:**
+## Architecture
 
-- Nike needs a Principal Software Engineer and is spending time and resources in the hiring process, on boarding, training etc
-- Atliq is Software Development company can provide a dedicated software development engineer to Nike. So, the business development executive (Mohan) from Atliq is going to reach out to Nike via a cold email.
+![System Architecture](images/architecture.png)
 
-![img.png](images/image1)
+### End-to-End Pipeline
 
-## Architecture Diagram
-![img.png](images/architecture.png)
+1. **Web Ingestion and Cleaning (`app/app.py`, `app/utils.py`):** Accepts a job posting URL in Streamlit, fetches page content using `langchain_community.document_loaders.WebBaseLoader` with a configured `USER_AGENT`, and normalizes raw text via `clean_text()` (stripping HTML tags, embedded URLs, non-alphanumeric characters, and redundant whitespace).
+2. **Structured Job Extraction (`app/chains.py`):** Passes cleaned text to `Chain.extract_jobs()`, which invokes `ChatGroq` (`llama-3.3-70b-versatile`, `temperature=0`) through a `PromptTemplate` and parses the response with `JsonOutputParser` into job dictionaries containing `role`, `experience`, `skills`, and `description`.
+3. **Semantic Portfolio Retrieval (`app/portfolio.py`):** Loads `my_portfolio.csv` (20 technology-stack entries mapped to portfolio URLs) into a persistent ChromaDB collection (`portfolio`) stored in `vectorstore/`. For each extracted job, `Portfolio.query_links()` queries the vector store with the extracted `skills` list (`n_results=2`) to return the closest matching portfolio links.
+4. **Cold Email Synthesis (`app/chains.py`, `app/app.py`):** Passes the structured job object and retrieved portfolio links to `Chain.write_mail()`, generating a personalized outreach email formatted in Markdown inside the Streamlit interface.
 
-## Project Metrics
-- **Portfolio Database:** 20 distinct technology stacks indexed and categorized for precise similarity matching.
-- **AI Model:** Powered by Groq's `llama-3.3-70b-versatile` for high-speed, accurate job extraction and email generation.
-- **Vector Database:** Utilizes ChromaDB for local, persistent vector storage, enabling fast semantic searches on portfolios.
-- **Codebase Size:** Lean and maintainable core application built with under 150 lines of Python code (`app.py`, `chains.py`, `portfolio.py`, `utils.py`).
+## Tech Stack
 
+- **User Interface:** Streamlit
+- **LLM Inference:** Groq API via `langchain-groq` (`llama-3.3-70b-versatile`)
+- **Orchestration and Parsing:** LangChain (`langchain`, `langchain-community`, `PromptTemplate`, `JsonOutputParser`)
+- **Web Scraping and Preprocessing:** `WebBaseLoader`, `beautifulsoup4`, `unstructured`, `selenium`, Python `re`
+- **Vector Store:** ChromaDB (`chromadb.PersistentClient`)
+- **Data Handling and Configuration:** `pandas`, `python-dotenv`
 
-## 📖 Overview
+## Project Structure
 
-The Cold Email Generator streamlines the business development process. Instead of sending generic templates, this tool:
+```text
+Gen-Ai-project-Cold-Email-Generator/
+├── app/
+│   ├── app.py                   # Streamlit UI and pipeline orchestration
+│   ├── chains.py                # Groq LLM chains for job extraction and email generation
+│   ├── portfolio.py             # ChromaDB persistence and semantic skill-to-portfolio lookup
+│   ├── utils.py                 # Regex-based HTML, URL, and whitespace text cleaner
+│   ├── my_portfolio.csv         # Portfolio tech stacks and reference URLs (20 entries)
+│   └── vectorstore/             # Persisted ChromaDB SQLite and HNSW index files
+├── images/
+│   └── architecture.png         # Architecture diagram
+├── email_generator.ipynb        # End-to-end prototyping notebook
+├── tutorial_chromadb.ipynb      # ChromaDB usage and query experimentation notebook
+├── tutorial_groq.py             # Minimal Groq chat inference test script
+├── my_portfolio.csv             # Root copy of portfolio dataset
+├── requirements.txt             # Python package dependencies
+├── sample_env.env               # Environment variable template
+└── README.md                    # Project documentation
+```
 
-- Scrapes the job description from a provided URL.
-- Analyzes the requirements using an LLM.
-- Matches those requirements with the most relevant case studies from your vector database (`my_portfolio.csv`).
-- Generates a tailored email that positions your services as the perfect solution.
-
-## ✨ Key Features
-
-- **⚡ Ultra-Fast Generation**: Powered by Groq's LPU inference engine for near-instant email generation.
-- **🧠 Context-Aware**: Extracts specific skills and keywords from job descriptions to ensure relevance.
-- **📂 Portfolio Integration**: Dynamically pulls the most relevant projects from your portfolio to back up your claims.
-- **🕸️ Web Scraping**: Automatically fetches content from career pages using LangChain loaders.
-- **🎨 Clean UI**: Built with Streamlit for an easy-to-use interactive interface.
-
-## 🛠️ Tech Stack
-
-- **Frontend**: Streamlit
-- **LLM Engine**: Groq (using Llama 3)
-- **Orchestration**: LangChain
-- **Vector Database**: ChromaDB
-- **Data Source**: CSV (Portfolio Data)
-
-## 🚀 Getting Started
-
-Follow these steps to set up the project locally.
+## Getting Started
 
 ### Prerequisites
 
 - Python 3.10 or higher
-- A Groq Cloud API Key
+- A valid Groq Cloud API key
 
 ### Installation
 
-1. **Clone the Repository**
+1. **Clone the repository:**
    ```bash
    git clone https://github.com/RaunakSachdeva2004/Gen-Ai-project-Cold-Email-Generator.git
    cd Gen-Ai-project-Cold-Email-Generator
    ```
 
-## Set up Environment
-  ```bash
-# Create virtual environment
-python -m venv venv
+2. **Create and activate a virtual environment:**
+   ```bash
+   python -m venv venv
 
-# Activate (Windows)
-venv\Scripts\activate
+   # Windows
+   venv\Scripts\activate
 
-# Activate (macOS/Linux)
-source venv/bin/activate
-```
+   # macOS / Linux
+   source venv/bin/activate
+   ```
 
-## 3. Install Dependencies
-``` bash
-pip install -r requirements.txt
-```
+3. **Install dependencies:**
+   ```bash
+   pip install -r requirements.txt
+   ```
 
-## 4. Configure API Keys
+4. **Configure environment variables:**
+   Copy `sample_env.env` to `.env` (in the project root or `app/` depending on your working directory) and set your API key:
+   ```env
+   GROQ_API_KEY="your_groq_api_key_here"
+   ```
 
-Create a .env file in the root directory and add your Groq API key:
-```bash
-GROQ_API_KEY=your_groq_api_key_here
-```
+## Usage
 
-## 🏃‍♂️ Usage
+1. **Customize the portfolio dataset (optional):**
+   Edit `app/my_portfolio.csv` (or root `my_portfolio.csv`) with your own `Techstack` and `Links` rows. If modifying an already-indexed dataset, clear the corresponding `vectorstore/` directory so `Portfolio.load_portfolio()` re-indexes the updated entries on startup.
 
-- Prepare Your Portfolio
+2. **Launch the Streamlit application:**
+   Run from the `app/` directory so `Portfolio` resolves `app/my_portfolio.csv` and `app/vectorstore/` consistently:
+   ```bash
+   cd app
+   streamlit run app.py
+   ```
+   *(Alternatively, running `streamlit run app/app.py` from the repository root reads the root `my_portfolio.csv` and initializes a `vectorstore/` directory at the root.)*
 
-Update my_portfolio.csv with your own projects, tech stacks, and links. This is the data the AI uses to prove your expertise.
+3. **Generate a cold email:**
+   - Open the local Streamlit URL printed in the terminal (default `http://localhost:8501`).
+   - Enter a target job posting URL (pre-populated with a sample URL in the input field).
+   - Click **Submit** to scrape the posting, match relevant portfolio links, and render the generated cold email.
 
-- Run the Application
-```bash
-  streamlit run app/main.py
-  ```
-## 3. Generate Emails
+## License
 
-- Open the local Streamlit URL (usually http://localhost:8501).
-
-- Paste the URL of a job posting (e.g., from a company's career page).
-
-- Click Submit.
-
-- The tool will display the scraped job description and the generated cold email.
-
-## 📂 Project Structure
-```bash
-Gen-Ai-project-Cold-Email-Generator/
-├── app/
-│   ├── main.py          # Main Streamlit application
-│   ├── chains.py        # LLM chains and prompt templates
-│   ├── portfolio.py     # Logic for querying ChromaDB
-│   └── utils.py         # Utility functions (text cleaning, scraping)
-├── my_portfolio.csv     # Database of your projects/case studies
-├── requirements.txt     # Python dependencies
-├── .env                 # API keys (excluded from git)
-└── README.md            # Project documentation
-```
-
-## 📄 License
 This project is open-source.
-
