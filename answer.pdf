@@ -1,0 +1,50 @@
+## Architecture & End‑to‑End Workflow
+
+**High‑level diagram**
+```
+User Browser (HTML/JS/CSS) → Front‑end SPA (Vite‑bundled) → API Gateway (FastAPI) →
+   ├─ Cache (Redis) –‑> LLM Service (Gemini / OpenAI) → Post‑processing (LanguageTool) →
+   │   → Store in BigQuery (generated_emails) → Cache (Redis) → Return to UI
+   └─ Optional Send (SMTP/SendGrid) → WebSocket notifications
+```
+
+**Step‑by‑step flow**
+1. User loads the UI (Streamlit or Vite SPA). 
+2. User fills the email‑brief form and clicks *Submit*. 
+3. Front‑end issues `POST /generate` → FastAPI validates auth. 
+4. FastAPI checks Redis for a cached identical request. 
+5. On cache miss, the request is enqueued to a Celery worker (RabbitMQ/Redis broker). 
+6. The worker builds a prompt and calls the LLM (Gemini‑Flash or OpenAI). 
+7. LLM returns a raw draft; worker runs a grammar/spell check (LanguageTool). 
+8. Draft is persisted to BigQuery (`generated_emails` table) and cached in Redis (TTL ≈ 5 min). 
+9. FastAPI returns the rendered draft (HTML/JSON) to the SPA. 
+10. UI displays the draft with micro‑animations; user can edit, regenerate or *Send*. 
+11. If *Send* is chosen, a `POST /send` request enqueues another Celery job that relays the email via SendGrid (or SMTP). 
+12. Completion is pushed to the UI via a WebSocket channel. 
+13. Every generation event is logged to BigQuery (`usage_logs`) for analytics.
+
+---
+
+## Why Each Technology Was Chosen
+| Layer | Technology | Reasoning |
+|-------|------------|-----------|
+| **Front‑end** | **HTML + Vanilla JS + CSS** (no Tailwind) | Full control over premium visual design (glass‑morphism, dark mode, micro‑animations) and zero build‑time friction. |
+| **Bundler** | **Vite** (`npx -y create-vite@latest ./`) | Lightning‑fast HMR, ES‑module support, produces an optimized static bundle for production. |
+| **UI Library** | **Google Fonts (Inter, Outfit)** & custom CSS variables | Guarantees a harmonious color palette and modern typography required by the “premium” aesthetic. |
+| **Backend API** | **FastAPI (Python)** | Async support, automatic OpenAPI docs, lightweight and integrates natively with LangChain / LLM SDKs. |
+| **Auth** | **OAuth2 (Google Identity)** | Leverages existing GCP IAM, eliminates custom auth boilerplate, and keeps the service secure. |
+| **Background Workers** | **Celery + Redis broker** | Decouples long‑running LLM calls from HTTP requests, guarantees responsiveness and provides retries/timeout handling. |
+| **Cache** | **Redis** | Sub‑millisecond look‑ups to avoid duplicate LLM calls, dramatically cutting cost. |
+| **LLM Service** | **Gemini (or OpenAI)** | Gemini‑Flash gives high‑quality generation at low per‑token cost and integrates with GCP IAM; OpenAI is kept as a fallback. |
+| **Post‑processing** | **LanguageTool** | Ensures professional‑grade grammar/spelling—critical for cold‑email credibility. |
+| **Data Store** | **BigQuery** | Serverless, columnar, ideal for storing usage logs and generated drafts; scales automatically. |
+| **Email Delivery** | **SendGrid (SMTP API)** | High deliverability, click/open tracking, simple REST integration. |
+| **Realtime Updates** | **WebSocket (FastAPI + Starlette)** | Pushes generation results instantly to the UI—essential for a “wow” user experience. |
+| **Observability** | **Cloud Logging & Monitoring** | Centralised logs, alerts on latency spikes, and automatic dashboards. |
+| **Deployment** | **Cloud Run** | Fully managed, scales to zero, integrates with GCP IAM, removes server‑ops burden. |
+| **IaC** | **Terraform** | Reproducible, version‑controlled infrastructure; enables CI/CD pipelines. |
+| **CI/CD** | **GitHub Actions** | Automates Vite build, Docker image creation, unit tests, and deployment on push. |
+
+---
+
+*The above document contains the requested detailed architecture, end‑to‑end workflow, and rationale for every technology choice.*
